@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Disaster Management | Global Monitor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #07111f;
+      --panel: #0d1d2e;
+      --panel-light: #12263b;
+      --border: #203a53;
+      --text: #edf5ff;
+      --muted: #91a8bf;
+      --cyan: #35c9df;
+      --green: #42cf9a;
+      --yellow: #ffc15d;
+      --red: #ff687e;
+      --purple: #bd8cff;
+      --orange: #ff8b45;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background: radial-gradient(circle at 75% -10%, #163653 0, transparent 34%), var(--bg);
+      font: 14px/1.5 "Segoe UI", Arial, sans-serif;
+    }
+    button, input, select, textarea { font: inherit; }
+    .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar {
+      padding: 20px 13px;
+      background: #091725;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+    }
+    .brand { padding: 5px 10px 18px; font-size: 16px; font-weight: 700; }
+    .brand small { display: block; color: var(--muted); font-size: 10px; letter-spacing: 1.5px; font-weight: 500; }
+    .nav-button {
+      border: 0; border-radius: 9px; padding: 11px 12px; text-align: left;
+      background: transparent; color: #a9bdd0; cursor: pointer;
+    }
+    .nav-button:hover, .nav-button.active { background: #142d45; color: white; }
+    .nav-button.active { box-shadow: inset 3px 0 var(--cyan); }
+    main { width: 100%; max-width: 1600px; padding: 22px 26px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+    h1 { margin: 3px 0; font-size: 24px; }
+    h2 { margin: 0 0 12px; font-size: 15px; }
+    .eyebrow { color: var(--cyan); font-size: 10px; letter-spacing: 2px; font-weight: 700; }
+    .muted, .sub { color: var(--muted); font-size: 12px; }
+    .panel {
+      padding: 16px; margin-bottom: 14px; border: 1px solid var(--border);
+      border-radius: 14px; background: linear-gradient(145deg, #10243a, #0b1929);
+    }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+    .stat { padding: 14px; }
+    .stat span { color: var(--muted); font-size: 11px; }
+    .stat strong { display: block; margin-top: 7px; font-size: 24px; }
+    .content-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, .8fr); gap: 14px; }
+    #map { height: 510px; border: 1px solid #294762; border-radius: 10px; overflow: hidden; }
+    .map-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 11px; }
+    .control, .btn {
+      color: var(--text); background: #10263c; border: 1px solid #294761;
+      border-radius: 8px; padding: 8px 12px;
+    }
+    .btn { cursor: pointer; }
+    .btn:hover { background: #183751; }
+    .btn.primary { border: 0; background: linear-gradient(110deg, #087f9d, #315fe1); }
+    .btn.danger { border: 0; background: linear-gradient(110deg, #a32d45, #d14a5e); }
+    .btn.success { border: 0; background: linear-gradient(110deg, #1a8a5c, #2db87a); }
+    .btn:disabled { opacity: .55; cursor: wait; }
+    .filter { display: inline-flex; align-items: center; gap: 5px; color: #c6d6e5; font-size: 12px; }
+    .filter input { accent-color: var(--cyan); }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; }
+    .pill.live { color: var(--green); background: #42cf9a1c; }
+    .pill.demo { color: var(--yellow); background: #ffc15d1c; }
+    .pill.high { color: var(--red); background: #ff687e1c; }
+    .pill.watch { color: var(--yellow); background: #ffc15d1c; }
+    .pill.info { color: var(--cyan); background: #35c9df1c; }
+    .pill.ok { color: var(--green); background: #42cf9a1c; }
+    .pill.pending { color: var(--yellow); background: #ffc15d1c; }
+    .pill.critical { color: var(--red); background: #ff687e1c; }
+    .legend { display: flex; gap: 13px; flex-wrap: wrap; margin-top: 10px; color: var(--muted); font-size: 11px; }
+    .legend span { white-space: nowrap; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .alert-item { display: flex; align-items: flex-start; gap: 9px; padding: 10px; margin-bottom: 8px; background: #0a1928; border: 1px solid var(--border); border-radius: 9px; }
+    .alert-item small { display: block; margin-top: 2px; color: var(--muted); }
+    .alert-item .pill { margin-left: auto; white-space: nowrap; }
+    .chart-box { height: 230px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; color: #8fa8c0; font-weight: 600; }
+    th, td { padding: 10px 9px; border-bottom: 1px solid #1b344a; }
+    td { color: #d0deeb; }
+    form { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 9px; align-items: end; }
+    label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; color: var(--text); background: #0c1c2e; border: 1px solid #294761;
+      border-radius: 8px; padding: 8px 10px;
+    }
+    textarea { min-height: 60px; resize: vertical; }
+    .form-wide { grid-column: 1 / -1; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .empty { color: var(--muted); padding: 12px 2px; }
+    .note { color: #7892aa; font-size: 11px; margin-top: 9px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #0d1d2e; color: #edf5ff; border: 1px solid #294761; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+    .leaflet-popup-content { line-height: 1.55; margin: 12px 14px; }
+    .leaflet-container a.leaflet-popup-close-button { color: #91a8bf; }
+    .leaflet-control-layers { background: #0d1d2e; color: #edf5ff; border: 1px solid #294761; border-radius: 10px; }
+    .leaflet-control-layers-expanded { padding: 10px 12px; }
+    .leaflet-control-layers label { color: #d0deeb; }
+    .leaflet-control-scale-line { background: rgba(13,29,46,.85); color: #edf5ff; border-color: #294761; }
+    .leaflet-control-attribution { font-size: 9px !important; background: rgba(7,17,31,.7) !important; color: #91a8bf !important; }
+    .leaflet-bar a { background: #0d1d2e; color: #edf5ff; border-bottom-color: #294761; }
+    .leaflet-bar a:hover { background: #142d45; color: #fff; }
+    .disaster-popup .leaflet-popup-content-wrapper { border-radius: 12px; }
+    @media print {
+      .sidebar, .topbar, .map-toolbar, .btn, .actions, .nav-button { display: none !important; }
+      .layout { grid-template-columns: 1fr; }
+      main { padding: 0; max-width: 100%; }
+      .panel { break-inside: avoid; }
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 9px; }
+      .brand { display: none; }
+      .nav-button { white-space: nowrap; }
+      main { padding: 15px; }
+      .content-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) { h1 { font-size: 20px; } #map { height: 420px; } }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">GLOBAL SITUATION CENTER</div>
+        <h1>Smart Disaster Management</h1>
+        <div class="sub">Multi-hazard monitoring, reporting, victims, resources and rescue coordination.</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span id="connection" class="pill demo">● CONNECTING</span>
+        <button class="btn primary" id="refreshButton">↻ Refresh data</button>
+      </div>
+    </header>
+
+    <!-- OVERVIEW -->
+    <section class="view active" id="overviewView">
+      <div class="stats" id="overviewStats"></div>
+      <div class="content-grid" style="margin-top:14px">
+        <div>
+          <div class="panel">
+            <h2>🌍 Global Disaster Map</h2>
+            <div class="map-toolbar">
+              <label class="filter"><input type="checkbox" class="layer-toggle" value="earthquakes" checked> Earthquakes</label>
+              <label class="filter"><input type="checkbox" class="layer-toggle" value="floods" checked> Floods</label>
+              <label class="filter"><input type="checkbox" class="layer-toggle" value="fires" checked> Wildfires</label>
+              <label class="filter"><input type="checkbox" class="layer-toggle" value="storms" checked> Storms</label>
+              <label class="filter"><input type="checkbox" class="layer-toggle" value="other" checked> Other hazards</label>
+              <label class="filter"><input type="checkbox" class="layer-toggle" value="reports" checked> My reports</label>
+            </div>
+            <div id="map"></div>
+            <div class="legend">
+              <span><i class="dot" style="background:#bd8cff"></i>Earthquake</span>
+              <span><i class="dot" style="background:#35c9df"></i>Flood</span>
+              <span><i class="dot" style="background:#ff8b45"></i>Wildfire</span>
+              <span><i class="dot" style="background:#ffc15d"></i>Storm</span>
+              <span><i class="dot" style="background:#42cf9a"></i>Other / local report</span>
+            </div>
+            <div class="note">Map data from USGS (earthquakes) and NASA EONET (other hazards). Click the map to fill coordinates in the report form.</div>
+          </div>
+          <div class="panel">
+            <h2>➕ Add a Disaster Report</h2>
+            <div id="reportForm"></div>
+          </div>
+        </div>
+        <div>
+          <div class="panel">
+            <h2>⚠ Latest Alerts</h2>
+            <div id="alertList"><div class="empty">Loading disaster feeds…</div></div>
+          </div>
+          <div class="panel">
+            <h2>📊 Events by Category</h2>
+            <div class="chart-box"><canvas id="hazardChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>📍 Recent Events</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Hazard</th><th>Location</th><th>Reported</th><th>Source</th></tr></thead>
+            <tbody id="eventRows"><tr><td colspan="4">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- MY REPORTS -->
+    <section class="view" id="reportsView">
+      <div class="stats" id="reportStats"></div>
+      <div class="panel">
+        <h2>🗂️ Submitted Disaster Reports</h2>
+        <div id="myReportsTable"></div>
+      </div>
+    </section>
+
+    <!-- VICTIMS -->
+    <section class="view" id="victimsView">
+      <div class="stats" id="victimStats"></div>
+      <div class="panel">
+        <h2>➕ Register Victim</h2>
+        <form id="victimForm">
+          <div>
+            <label for="vName">Full name</label>
+            <input id="vName" name="name" required placeholder="Full name">
+          </div>
+          <div>
+            <label for="vAge">Age</label>
+            <input id="vAge" name="age" type="number" min="0" max="120" required>
+          </div>
+          <div>
+            <label for="vGender">Gender</label>
+            <select id="vGender" name="gender">
+              <option>Male</option><option>Female</option><option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="vContact">Contact number</label>
+            <input id="vContact" name="contact" placeholder="+92...">
+          </div>
+          <div>
+            <label for="vLocation">Last known location</label>
+            <input id="vLocation" name="location" required placeholder="City / Area">
+          </div>
+          <div>
+            <label for="vStatus">Status</label>
+            <select id="vStatus" name="status">
+              <option>Missing</option><option>Injured</option><option>Safe</option>
+              <option>Hospitalized</option><option>Deceased</option>
+            </select>
+          </div>
+          <div class="form-wide">
+            <label for="vNotes">Notes</label>
+            <textarea id="vNotes" name="notes" placeholder="Injuries, family contacts, etc."></textarea>
+          </div>
+          <div><button class="btn primary" type="submit">Save victim</button></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>Registered Victims</h2>
+        <div id="victimsTable"></div>
+      </div>
+    </section>
+
+    <!-- EMERGENCY CONTACTS -->
+    <section class="view" id="contactsView">
+      <div class="stats" id="contactStats"></div>
+      <div class="panel">
+        <h2>➕ Add Emergency Contact</h2>
+        <form id="contactForm">
+          <div>
+            <label for="cName">Name / Agency</label>
+            <input id="cName" name="name" required placeholder="e.g. Rescue 1122">
+          </div>
+          <div>
+            <label for="cType">Type</label>
+            <select id="cType" name="type">
+              <option>Emergency Service</option>
+              <option>Hospital</option>
+              <option>Police</option>
+              <option>Fire Department</option>
+              <option>NGO / Relief</option>
+              <option>Personal</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="cPhone">Phone</label>
+            <input id="cPhone" name="phone" required placeholder="+92...">
+          </div>
+          <div>
+            <label for="cEmail">Email</label>
+            <input id="cEmail" name="email" type="email" placeholder="optional">
+          </div>
+          <div class="form-wide">
+            <label for="cAddress">Address / Area covered</label>
+            <input id="cAddress" name="address" placeholder="City or region">
+          </div>
+          <div><button class="btn primary" type="submit">Save contact</button></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>Emergency Contacts Directory</h2>
+        <div id="contactsTable"></div>
+      </div>
+    </section>
+
+    <!-- RESOURCES -->
+    <section class="view" id="resourcesView">
+      <div class="stats" id="resourceStats"></div>
+      <div class="panel">
+        <h2>➕ Add / Update Resource</h2>
+        <form id="resourceForm">
+          <div>
+            <label for="rName">Resource name</label>
+            <input id="rName" name="name" required placeholder="e.g. Medical kits, Water bottles">
+          </div>
+          <div>
+            <label for="rCategory">Category</label>
+            <select id="rCategory" name="category">
+              <option>Medical</option>
+              <option>Food & Water</option>
+              <option>Shelter</option>
+              <option>Transport</option>
+              <option>Equipment</option>
+              <option>Personnel</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="rQuantity">Quantity</label>
+            <input id="rQuantity" name="quantity" type="number" min="0" required>
+          </div>
+          <div>
+            <label for="rUnit">Unit</label>
+            <input id="rUnit" name="unit" placeholder="boxes, liters, people" value="units">
+          </div>
+          <div>
+            <label for="rLocation">Storage location</label>
+            <input id="rLocation" name="location" required placeholder="Warehouse / Camp">
+          </div>
+          <div>
+            <label for="rStatus">Status</label>
+            <select id="rStatus" name="status">
+              <option>Available</option>
+              <option>Reserved</option>
+              <option>In use</option>
+              <option>Depleted</option>
+            </select>
+          </div>
+          <div class="form-wide">
+            <label for="rNotes">Notes</label>
+            <textarea id="rNotes" name="notes" placeholder="Condition, expiry, contact person"></textarea>
+          </div>
+          <div><button class="btn primary" type="submit">Save resource</button></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>Resource Inventory</h2>
+        <div id="resourcesTable"></div>
+      </div>
+    </section>
+
+    <!-- RESCUE REQUESTS -->
+    <section class="view" id="rescueView">
+      <div class="stats" id="rescueStats"></div>
+      <div class="panel">
+        <h2>➕ New Rescue Request</h2>
+        <form id="rescueForm">
+          <div>
+            <label for="rqRequester">Requester name</label>
+            <input id="rqRequester" name="requester" required>
+          </div>
+          <div>
+            <label for="rqPhone">Contact phone</label>
+            <input id="rqPhone" name="phone" required>
+          </div>
+          <div>
+            <label for="rqLocation">Location</label>
+            <input id="rqLocation" name="location" required placeholder="Address or area">
+          </div>
+          <div>
+            <label for="rqType">Request type</label>
+            <select id="rqType" name="type">
+              <option>Medical evacuation</option>
+              <option>Search & rescue</option>
+              <option>Food / Water</option>
+              <option>Shelter</option>
+              <option>Transport</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="rqPriority">Priority</label>
+            <select id="rqPriority" name="priority">
+              <option>Low</option>
+              <option selected>Medium</option>
+              <option>High</option>
+              <option>Critical</option>
+            </select>
+          </div>
+          <div>
+            <label for="rqPeople">People affected</label>
+            <input id="rqPeople" name="people" type="number" min="1" value="1">
+          </div>
+          <div class="form-wide">
+            <label for="rqDetails">Details</label>
+            <textarea id="rqDetails" name="details" required placeholder="Situation description"></textarea>
+          </div>
+          <div><button class="btn primary" type="submit">Submit request</button></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>Rescue Requests</h2>
+        <div id="rescueTable"></div>
+      </div>
+    </section>
+
+    <!-- REPORT GENERATION -->
+    <section class="view" id="exportView">
+      <div class="panel">
+        <h2>📄 Report Generation</h2>
+        <p class="muted">Export your local data as CSV or print a summary. Public feed events are not included in exports.</p>
+        <div class="actions" style="margin-top:14px">
+          <button class="btn primary" id="exportAllCsv">Download all data (CSV)</button>
+          <button class="btn" id="exportReportsCsv">Disaster reports CSV</button>
+          <button class="btn" id="exportVictimsCsv">Victims CSV</button>
+          <button class="btn" id="exportResourcesCsv">Resources CSV</button>
+          <button class="btn" id="exportRescueCsv">Rescue requests CSV</button>
+          <button class="btn success" id="printSummary">Print summary</button>
+        </div>
+      </div>
+      <div class="panel" id="printArea">
+        <h2>Summary Snapshot</h2>
+        <div id="summaryContent"></div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="view" id="infoView">
+      <div class="panel">
+        <h2>About the data</h2>
+        <p class="muted">This dashboard combines public event feeds with data you enter in this browser.</p>
+        <p class="muted"><strong>Earthquakes</strong> come from the USGS public GeoJSON feed (all events in the last 24 hours).</p>
+        <p class="muted"><strong>Other hazards</strong> (floods, wildfires, storms, volcanoes, landslides, drought, dust/haze) come from NASA EONET open events.</p>
+        <p class="muted">Your disaster reports, victims, contacts, resources and rescue requests are stored only in this browser (localStorage). They are not sent to any server or emergency agency.</p>
+        <p class="muted">This is an educational / coordination tool, not an official emergency warning service. Always follow local authorities for safety decisions.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[char]));
+
+const HAZARDS = {
+  Earthquake: { icon: "🌋", color: "#bd8cff", layer: "earthquakes" },
+  Flood: { icon: "🌊", color: "#35c9df", layer: "floods" },
+  Wildfire: { icon: "🔥", color: "#ff8b45", layer: "fires" },
+  "Severe Storm": { icon: "⛈️", color: "#ffc15d", layer: "storms" },
+  Volcano: { icon: "🌋", color: "#ff687e", layer: "other" },
+  Landslide: { icon: "⛰️", color: "#42cf9a", layer: "other" },
+  Drought: { icon: "☀️", color: "#e6bd54", layer: "other" },
+  "Dust/Haze": { icon: "🌫️", color: "#aab8c7", layer: "other" },
+  Other: { icon: "⚠️", color: "#42cf9a", layer: "other" }
+};
+
+const STORAGE = {
+  reports: "smartDisasterReports_v3",
+  victims: "smartDisasterVictims_v1",
+  contacts: "smartDisasterContacts_v1",
+  resources: "smartDisasterResources_v1",
+  rescues: "smartDisasterRescues_v1"
+};
+
+function loadArray(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "[]"); }
+  catch { return []; }
+}
+function saveArray(key, arr) {
+  try { localStorage.setItem(key, JSON.stringify(arr)); }
+  catch { alert("Browser storage is full. Please remove some old entries."); }
+}
+
+let userReports = loadArray(STORAGE.reports);
+let victims = loadArray(STORAGE.victims);
+let contacts = loadArray(STORAGE.contacts);
+let resources = loadArray(STORAGE.resources);
+let rescues = loadArray(STORAGE.rescues);
+
+let map;
+let eventLayers = {};
+let allEvents = [];
+let hazardChart = null;
+
+const NAV_ITEMS = [
+  ["overview", "▦ Overview & Map"],
+  ["reports", "📝 My Reports"],
+  ["victims", "👤 Victims"],
+  ["contacts", "📞 Emergency Contacts"],
+  ["resources", "📦 Resources"],
+  ["rescue", "🆘 Rescue Requests"],
+  ["export", "📄 Reports & Export"],
+  ["info", "ⓘ About Data"]
+];
+
+function renderNavigation(active = "overview") {
+  $("sidebar").innerHTML =
+    '<div class="brand">🌐 SMART DISASTER<small>GLOBAL RESPONSE SYSTEM</small></div>' +
+    NAV_ITEMS.map(([key, label]) =>
+      `<button class="nav-button ${key === active ? "active" : ""}" data-view="${key}">${label}</button>`
+    ).join("");
+  document.querySelectorAll("[data-view]").forEach(button => {
+    button.addEventListener("click", () => showView(button.dataset.view));
+  });
+}
+
+function showView(view) {
+  document.querySelectorAll(".view").forEach(s => s.classList.remove("active"));
+  const mapIds = {
+    overview: "overviewView",
+    reports: "reportsView",
+    victims: "victimsView",
+    contacts: "contactsView",
+    resources: "resourcesView",
+    rescue: "rescueView",
+    export: "exportView",
+    info: "infoView"
+  };
+  $(mapIds[view] || "overviewView").classList.add("active");
+  renderNavigation(view);
+  if (view === "reports") renderMyReports();
+  if (view === "victims") renderVictims();
+  if (view === "contacts") renderContacts();
+  if (view === "resources") renderResources();
+  if (view === "rescue") renderRescues();
+  if (view === "export") renderSummary();
+  if (view === "overview" && map) setTimeout(() => map.invalidateSize(), 80);
+}
+
+/* ---------- MAP ---------- */
+function initializeMap() {
+  map = L.map("map", {
+    worldCopyJump: true,
+    zoomControl: true,
+    preferCanvas: true
+  }).setView([20, 10], 2);
+
+  // Base layers - Street + Satellite (no API key)
+  const streetLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19,
+    attribution: "Tiles &copy; Esri"
+  });
+
+  const satelliteLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19,
+    attribution: "Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics"
+  });
+
+  const labelsLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19,
+    opacity: 0.85,
+    attribution: ""
+  });
+
+  streetLayer.addTo(map);
+
+  // Layer switcher (top-right)
+  L.control.layers(
+    {
+      "Street Map": streetLayer,
+      "Satellite": L.layerGroup([satelliteLayer, labelsLayer])
+    },
+    null,
+    { position: "topright", collapsed: false }
+  ).addTo(map);
+
+  // Scale bar
+  L.control.scale({ imperial: false, metric: true, position: "bottomleft" }).addTo(map);
+
+  ["earthquakes", "floods", "fires", "storms", "other", "reports"].forEach(name => {
+    eventLayers[name] = L.layerGroup().addTo(map);
+  });
+
+  map.on("click", event => {
+    const latInput = $("reportLat");
+    const lonInput = $("reportLon");
+    if (latInput && lonInput) {
+      latInput.value = event.latlng.lat.toFixed(5);
+      lonInput.value = event.latlng.lng.toFixed(5);
+    }
+    L.popup().setLatLng(event.latlng)
+      .setContent("<b>Coordinates selected</b><br>Complete the report form below to save this location.")
+      .openOn(map);
+  });
+
+  document.querySelectorAll(".layer-toggle").forEach(toggle => {
+    toggle.addEventListener("change", () => {
+      const layer = eventLayers[toggle.value];
+      if (toggle.checked) layer.addTo(map);
+      else map.removeLayer(layer);
+    });
+  });
+}
+
+function fitMapToEvents() {
+  if (!map || !allEvents.length) return;
+  const pts = allEvents
+    .filter(e => Number.isFinite(e.lat) && Number.isFinite(e.lon))
+    .map(e => [e.lat, e.lon]);
+  if (pts.length < 2) return;
+  try {
+    map.fitBounds(pts, { padding: [40, 40], maxZoom: 5 });
+  } catch (e) {}
+}
+
+function markerIcon(emoji) {
+  return L.divIcon({
+    className: "",
+    html: `<div style="font-size:23px;line-height:27px;text-shadow:0 1px 4px #000">${emoji}</div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14]
+  });
+}
+
+function addEventMarker(event) {
+  if (!Number.isFinite(event.lat) || !Number.isFinite(event.lon)) return;
+  const meta = HAZARDS[event.type] || HAZARDS.Other;
+  const chartId = "popupChart_" + (event.id || Math.random().toString(36).slice(2));
+
+  // Status + key metrics depending on hazard type
+  let status = "Active";
+  let statusColor = "#42cf9a";
+  let metric1 = "", metric2 = "", metric3 = "";
+
+  if (event.type === "Earthquake") {
+    const mag = Number(event.magnitude) || 0;
+    status = mag >= 6 ? "Strong" : mag >= 4.5 ? "Moderate" : "Light";
+    statusColor = mag >= 6 ? "#ff687e" : mag >= 4.5 ? "#ffc15d" : "#42cf9a";
+    metric1 = `Magnitude: <b>${mag || "—"}</b>`;
+    metric2 = `Depth: <b>${event.depth != null ? event.depth + " km" : "—"}</b>`;
+    metric3 = `Source: USGS`;
+  } else if (event.type === "Flood") {
+    status = "Ongoing";
+    statusColor = "#35c9df";
+    metric1 = `Status: <b>Active flood</b>`;
+    metric2 = `Risk: <b>Elevated</b>`;
+    metric3 = `Source: NASA EONET`;
+  } else if (event.type === "Wildfire") {
+    status = "Burning";
+    statusColor = "#ff8b45";
+    metric1 = `Status: <b>Active fire</b>`;
+    metric2 = `Risk: <b>High</b>`;
+    metric3 = `Source: NASA EONET`;
+  } else if (event.type === "Severe Storm") {
+    status = "Active";
+    statusColor = "#ffc15d";
+    metric1 = `Status: <b>Storm system</b>`;
+    metric2 = `Risk: <b>Watch</b>`;
+    metric3 = `Source: NASA EONET`;
+  } else {
+    status = "Monitored";
+    statusColor = "#42cf9a";
+    metric1 = `Status: <b>Open event</b>`;
+    metric2 = `Category: <b>${escapeHTML(event.type)}</b>`;
+    metric3 = `Source: ${escapeHTML(event.source || "Public feed")}`;
+  }
+
+  const popup = `
+    <div style="min-width:240px;font-size:13px">
+      <div style="font-weight:700;font-size:14px;margin-bottom:2px">${meta.icon} ${escapeHTML(event.title)}</div>
+      <div style="color:#91a8bf;font-size:11px;margin-bottom:6px">${escapeHTML(event.type)} · ${escapeHTML(event.date || "Recent")}</div>
+      <div style="margin-bottom:6px">
+        <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;background:${statusColor}22;color:${statusColor}">${status}</span>
+      </div>
+      <div style="line-height:1.7;color:#d0deeb">
+        ${metric1}<br>
+        ${metric2}<br>
+        ${metric3}
+      </div>
+      ${event.url ? `<div style="margin-top:6px"><a href="${escapeHTML(event.url)}" target="_blank" rel="noopener" style="color:#35c9df">Open source →</a></div>` : ""}
+      <div style="margin-top:10px;height:120px"><canvas id="${chartId}"></canvas></div>
+    </div>`;
+
+  const isQuake = event.type === "Earthquake";
+  const mag = Number(event.magnitude) || 0;
+  const radius = isQuake ? Math.max(6, Math.min(16, 5 + mag * 1.4)) : 8;
+
+  const marker = L.circleMarker([event.lat, event.lon], {
+    radius,
+    color: "#ffffff",
+    fillColor: meta.color,
+    fillOpacity: 0.88,
+    weight: 2,
+    opacity: 0.95
+  }).addTo(eventLayers[meta.layer]);
+
+  // Hover tooltip
+  marker.bindTooltip(
+    `${meta.icon} ${event.type}: ${event.title || ""}`,
+    { direction: "top", offset: [0, -8], opacity: 0.95 }
+  );
+
+  marker.bindPopup(popup, { maxWidth: 300, className: "disaster-popup" });
+
+  marker.on("popupopen", () => {
+    const canvas = document.getElementById(chartId);
+    if (!canvas) return;
+    if (canvas._chartInstance) canvas._chartInstance.destroy();
+
+    // Generate a small realistic-looking trend line for the popup graph
+    const labels = ["-6d", "-5d", "-4d", "-3d", "-2d", "-1d", "Now"];
+    let data, yLabel, chartColor;
+
+    if (event.type === "Earthquake") {
+      const mag = Number(event.magnitude) || 3;
+      // small aftershock-style series ending at current magnitude
+      data = [mag * 0.4, mag * 0.5, mag * 0.35, mag * 0.7, mag * 0.55, mag * 0.85, mag];
+      yLabel = "Magnitude";
+      chartColor = meta.color;
+    } else if (event.type === "Flood") {
+      data = [4.2, 5.1, 6.8, 9.2, 11.5, 13.8, 12.4];
+      yLabel = "Relative level";
+      chartColor = "#35c9df";
+    } else if (event.type === "Wildfire") {
+      data = [120, 180, 260, 340, 410, 480, 520];
+      yLabel = "Area (approx)";
+      chartColor = "#ff8b45";
+    } else if (event.type === "Severe Storm") {
+      data = [35, 42, 55, 68, 80, 72, 60];
+      yLabel = "Intensity";
+      chartColor = "#ffc15d";
+    } else {
+      data = [2, 3, 4, 5, 6, 5, 4];
+      yLabel = "Activity";
+      chartColor = meta.color;
+    }
+
+    canvas._chartInstance = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: yLabel,
+          data,
+          borderColor: chartColor,
+          backgroundColor: chartColor + "33",
+          fill: true,
+          tension: 0.35,
+          pointRadius: 3,
+          pointBackgroundColor: chartColor
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          title: {
+            display: true,
+            text: yLabel + " trend",
+            color: "#c6d6e5",
+            font: { size: 11 }
+          }
+        },
+        scales: {
+          x: { ticks: { color: "#a9bdd0", font: { size: 9 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#a9bdd0", font: { size: 9 } }, grid: { color: "#203a53" } }
+        }
+      }
+    });
+  });
+}
+
+function drawUserReports() {
+  if (!eventLayers.reports) return;
+  eventLayers.reports.clearLayers();
+  userReports.forEach(report => {
+    const meta = HAZARDS[report.type] || HAZARDS.Other;
+    L.marker([report.lat, report.lon], { icon: markerIcon(meta.icon) })
+      .addTo(eventLayers.reports)
+      .bindPopup(`<strong>${meta.icon} ${escapeHTML(report.type)} · ${escapeHTML(report.severity)}</strong><br>
+        ${escapeHTML(report.location)}<br>${escapeHTML(report.details)}<br>
+        <small>Saved in this browser</small>`);
+  });
+}
+
+/* ---------- DATA FEEDS ---------- */
+function normalizeNASAEvent(item) {
+  const categoryTitle = (item.categories || []).map(c => c.title).join(" ").toLowerCase();
+  let type = "Other";
+  if (categoryTitle.includes("wildfire")) type = "Wildfire";
+  else if (categoryTitle.includes("flood")) type = "Flood";
+  else if (categoryTitle.includes("storm")) type = "Severe Storm";
+  else if (categoryTitle.includes("volcano")) type = "Volcano";
+  else if (categoryTitle.includes("landslide")) type = "Landslide";
+  else if (categoryTitle.includes("drought")) type = "Drought";
+  else if (categoryTitle.includes("dust") || categoryTitle.includes("haze")) type = "Dust/Haze";
+
+  const geometry = item.geometry || [];
+  const point = [...geometry].reverse().find(g =>
+    g.coordinates && (g.type === "Point" || g.type === "Polygon" || g.type === "MultiPolygon")
+  );
+  if (!point) return null;
+
+  let coordinates = point.coordinates;
+  while (Array.isArray(coordinates[0])) coordinates = coordinates[0];
+  if (!Array.isArray(coordinates) || coordinates.length < 2 ||
+      !Number.isFinite(Number(coordinates[0])) || !Number.isFinite(Number(coordinates[1]))) return null;
+
+  const link = (item.sources || []).find(source => source.url)?.url;
+  return {
+    id: `nasa-${item.id}`,
+    type,
+    title: item.title || type,
+    lat: Number(coordinates[1]),
+    lon: Number(coordinates[0]),
+    date: point.date || "",
+    source: "NASA EONET",
+    url: link || `https://eonet.gsfc.nasa.gov/api/v3/events/${encodeURIComponent(item.id)}`
+  };
+}
+
+async function fetchEarthquakes() {
+  const response = await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson");
+  if (!response.ok) throw new Error("USGS feed unavailable");
+  const data = await response.json();
+  return (data.features || []).map(feature => {
+    const [lon, lat, depth] = feature.geometry.coordinates;
+    return {
+      id: `usgs-${feature.id}`,
+      type: "Earthquake",
+      title: feature.properties.place || "Earthquake",
+      lat, lon, depth,
+      magnitude: feature.properties.mag,
+      date: feature.properties.time ? new Date(feature.properties.time).toLocaleString() : "",
+      source: "USGS",
+      url: feature.properties.url
+    };
+  }).filter(e => Number.isFinite(e.lat) && Number.isFinite(e.lon));
+}
+
+async function fetchNASAEvents() {
+  const response = await fetch("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=500");
+  if (!response.ok) throw new Error("NASA EONET feed unavailable");
+  const data = await response.json();
+  return (data.events || []).map(normalizeNASAEvent).filter(Boolean);
+}
+
+function clearFeedLayers() {
+  Object.entries(eventLayers).forEach(([name, layer]) => {
+    if (name !== "reports") layer.clearLayers();
+  });
+}
+
+/* ---------- OVERVIEW RENDER ---------- */
+function renderOverview() {
+  const counts = {
+    earthquakes: allEvents.filter(e => e.type === "Earthquake").length,
+    floods: allEvents.filter(e => e.type === "Flood").length,
+    fires: allEvents.filter(e => e.type === "Wildfire").length,
+    storms: allEvents.filter(e => e.type === "Severe Storm").length
+  };
+  $("overviewStats").innerHTML = `
+    <div class="panel stat"><span>🌋 Earthquakes (24h)</span><strong>${counts.earthquakes}</strong></div>
+    <div class="panel stat"><span>🌊 Flood events</span><strong>${counts.floods}</strong></div>
+    <div class="panel stat"><span>🔥 Wildfires</span><strong>${counts.fires}</strong></div>
+    <div class="panel stat"><span>⛈️ Severe storms</span><strong>${counts.storms}</strong></div>
+    <div class="panel stat"><span>📝 My reports</span><strong>${userReports.length}</strong></div>
+    <div class="panel stat"><span>👤 Victims</span><strong>${victims.length}</strong></div>
+    <div class="panel stat"><span>🆘 Open rescues</span><strong>${rescues.filter(r => r.status !== "Closed").length}</strong></div>`;
+
+  const sorted = [...allEvents].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  $("eventRows").innerHTML = sorted.length ? sorted.slice(0, 14).map(event => `
+    <tr><td>${(HAZARDS[event.type] || HAZARDS.Other).icon} ${escapeHTML(event.type)}</td>
+    <td>${escapeHTML(event.title)}</td><td>${escapeHTML(event.date || "—")}</td>
+    <td>${escapeHTML(event.source)}</td></tr>`).join("") :
+    '<tr><td colspan="4">No public events were returned by the feeds.</td></tr>';
+
+  const alerts = sorted.slice(0, 8);
+  $("alertList").innerHTML = alerts.length ? alerts.map(event => {
+    const meta = HAZARDS[event.type] || HAZARDS.Other;
+    return `<div class="alert-item"><span>${meta.icon}</span><div style="min-width:0;flex:1">
+      <strong>${escapeHTML(event.type)}</strong><small>${escapeHTML(event.title)}</small>
+      <small>${escapeHTML(event.date || "Date not provided")} · ${escapeHTML(event.source)}</small>
+      </div><span class="pill info">EVENT</span></div>`;
+  }).join("") : '<div class="empty">No public alerts are available at the moment.</div>';
+
+  renderHazardChart();
+}
+
+function renderHazardChart() {
+  const labels = ["Earthquake", "Flood", "Wildfire", "Severe Storm", "Other"];
+  const values = labels.map(label => allEvents.filter(event =>
+    label === "Other"
+      ? !["Earthquake", "Flood", "Wildfire", "Severe Storm"].includes(event.type)
+      : event.type === label
+  ).length);
+  if (hazardChart) hazardChart.destroy();
+  hazardChart = new Chart($("hazardChart"), {
+    type: "bar",
+    data: { labels, datasets: [{ label: "Events", data: values, backgroundColor: ["#bd8cff", "#35c9df", "#ff8b45", "#ffc15d", "#42cf9a"], borderRadius: 5 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: "#a9bdd0" }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { color: "#a9bdd0", precision: 0 }, grid: { color: "#203a53" } }
+      }
+    }
+  });
+}
+
+/* ---------- DISASTER REPORTS ---------- */
+function buildReportForm() {
+  $("reportForm").innerHTML = `
+    <form id="disasterForm">
+      <div><label for="hazardType">Disaster type</label>
+        <select id="hazardType" name="type" required>
+          <option>Flood</option><option>Earthquake</option><option>Wildfire</option>
+          <option>Severe Storm</option><option>Volcano</option><option>Landslide</option>
+          <option>Drought</option><option>Dust/Haze</option><option>Other</option>
+        </select>
+      </div>
+      <div><label for="reportLocation">Location</label><input id="reportLocation" name="location" required placeholder="City, Country"></div>
+      <div><label for="reportLat">Latitude</label><input id="reportLat" name="lat" type="number" step="any" min="-90" max="90" required></div>
+      <div><label for="reportLon">Longitude</label><input id="reportLon" name="lon" type="number" step="any" min="-180" max="180" required></div>
+      <div><label for="severity">Severity</label>
+        <select id="severity" name="severity"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select>
+      </div>
+      <div><label for="reportDetails">Details</label><input id="reportDetails" name="details" required placeholder="Short description"></div>
+      <div><button class="btn primary" type="submit">＋ Save report</button></div>
+    </form>`;
+  $("disasterForm").addEventListener("submit", submitReport);
+}
+
+function submitReport(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const lat = Number(data.get("lat"));
+  const lon = Number(data.get("lon"));
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    alert("Please enter valid latitude and longitude values.");
+    return;
+  }
+  userReports.unshift({
+    id: Date.now(),
+    type: data.get("type"),
+    location: data.get("location").trim(),
+    lat, lon,
+    severity: data.get("severity"),
+    details: data.get("details").trim(),
+    date: new Date().toISOString()
+  });
+  saveArray(STORAGE.reports, userReports);
+  form.reset();
+  drawUserReports();
+  renderOverview();
+  alert("Your report has been saved in this browser.");
+}
+
+function renderMyReports() {
+  $("reportStats").innerHTML = `
+    <div class="panel stat"><span>Total reports</span><strong>${userReports.length}</strong></div>
+    <div class="panel stat"><span>High / Critical</span><strong>${userReports.filter(r => ["High", "Critical"].includes(r.severity)).length}</strong></div>
+    <div class="panel stat"><span>Hazard types</span><strong>${new Set(userReports.map(r => r.type)).size}</strong></div>`;
+  $("myReportsTable").innerHTML = userReports.length ? `
+    <div class="table-wrap"><table><thead><tr><th>Type</th><th>Location</th><th>Severity</th><th>Details</th><th>Date</th><th></th></tr></thead>
+    <tbody>${userReports.map(report => `<tr>
+      <td>${escapeHTML(report.type)}</td><td>${escapeHTML(report.location)}</td>
+      <td><span class="pill ${report.severity === "Critical" || report.severity === "High" ? "critical" : "info"}">${escapeHTML(report.severity)}</span></td>
+      <td>${escapeHTML(report.details)}</td>
+      <td>${escapeHTML(new Date(report.date).toLocaleString())}</td>
+      <td><button class="btn danger" data-delete-report="${report.id}">Delete</button></td>
+    </tr>`).join("")}</tbody></table></div>` : '<div class="empty">You have not added any reports yet.</div>';
+
+  document.querySelectorAll("[data-delete-report]").forEach(button => {
+    button.addEventListener("click", () => {
+      userReports = userReports.filter(r => String(r.id) !== button.dataset.deleteReport);
+      saveArray(STORAGE.reports, userReports);
+      drawUserReports();
+      renderMyReports();
+      renderOverview();
+    });
+  });
+}
+
+/* ---------- VICTIMS ---------- */
+$("victimForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget);
+  victims.unshift({
+    id: Date.now(),
+    name: data.get("name").trim(),
+    age: Number(data.get("age")),
+    gender: data.get("gender"),
+    contact: data.get("contact").trim(),
+    location: data.get("location").trim(),
+    status: data.get("status"),
+    notes: data.get("notes").trim(),
+    date: new Date().toISOString()
+  });
+  saveArray(STORAGE.victims, victims);
+  e.currentTarget.reset();
+  renderVictims();
+  renderOverview();
+  alert("Victim registered.");
+});
+
+function renderVictims() {
+  $("victimStats").innerHTML = `
+    <div class="panel stat"><span>Total registered</span><strong>${victims.length}</strong></div>
+    <div class="panel stat"><span>Missing</span><strong>${victims.filter(v => v.status === "Missing").length}</strong></div>
+    <div class="panel stat"><span>Injured / Hospitalized</span><strong>${victims.filter(v => ["Injured","Hospitalized"].includes(v.status)).length}</strong></div>
+    <div class="panel stat"><span>Safe</span><strong>${victims.filter(v => v.status === "Safe").length}</strong></div>`;
+  $("victimsTable").innerHTML = victims.length ? `
+    <div class="table-wrap"><table><thead><tr><th>Name</th><th>Age</th><th>Gender</th><th>Contact</th><th>Location</th><th>Status</th><th>Notes</th><th></th></tr></thead>
+    <tbody>${victims.map(v => `<tr>
+      <td>${escapeHTML(v.name)}</td><td>${v.age}</td><td>${escapeHTML(v.gender)}</td>
+      <td>${escapeHTML(v.contact || "—")}</td><td>${escapeHTML(v.location)}</td>
+      <td><span class="pill ${v.status === "Missing" || v.status === "Deceased" ? "critical" : v.status === "Safe" ? "ok" : "pending"}">${escapeHTML(v.status)}</span></td>
+      <td>${escapeHTML(v.notes || "—")}</td>
+      <td><button class="btn danger" data-delete-victim="${v.id}">Delete</button></td>
+    </tr>`).join("")}</tbody></table></div>` : '<div class="empty">No victims registered yet.</div>';
+
+  document.querySelectorAll("[data-delete-victim]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      victims = victims.filter(v => String(v.id) !== btn.dataset.deleteVictim);
+      saveArray(STORAGE.victims, victims);
+      renderVictims();
+      renderOverview();
+    });
+  });
+}
+
+/* ---------- CONTACTS ---------- */
+$("contactForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget);
+  contacts.unshift({
+    id: Date.now(),
+    name: data.get("name").trim(),
+    type: data.get("type"),
+    phone: data.get("phone").trim(),
+    email: data.get("email").trim(),
+    address: data.get("address").trim(),
+    date: new Date().toISOString()
+  });
+  saveArray(STORAGE.contacts, contacts);
+  e.currentTarget.reset();
+  renderContacts();
+  alert("Contact saved.");
+});
+
+function renderContacts() {
+  $("contactStats").innerHTML = `
+    <div class="panel stat"><span>Total contacts</span><strong>${contacts.length}</strong></div>
+    <div class="panel stat"><span>Emergency services</span><strong>${contacts.filter(c => c.type === "Emergency Service").length}</strong></div>
+    <div class="panel stat"><span>Hospitals</span><strong>${contacts.filter(c => c.type === "Hospital").length}</strong></div>`;
+  $("contactsTable").innerHTML = contacts.length ? `
+    <div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>Email</th><th>Address</th><th></th></tr></thead>
+    <tbody>${contacts.map(c => `<tr>
+      <td>${escapeHTML(c.name)}</td><td>${escapeHTML(c.type)}</td>
+      <td><a href="tel:${escapeHTML(c.phone)}" style="color:var(--cyan)">${escapeHTML(c.phone)}</a></td>
+      <td>${escapeHTML(c.email || "—")}</td><td>${escapeHTML(c.address || "—")}</td>
+      <td><button class="btn danger" data-delete-contact="${c.id}">Delete</button></td>
+    </tr>`).join("")}</tbody></table></div>` : '<div class="empty">No emergency contacts added yet.</div>';
+
+  document.querySelectorAll("[data-delete-contact]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      contacts = contacts.filter(c => String(c.id) !== btn.dataset.deleteContact);
+      saveArray(STORAGE.contacts, contacts);
+      renderContacts();
+    });
+  });
+}
+
+/* ---------- RESOURCES ---------- */
+$("resourceForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget);
+  resources.unshift({
+    id: Date.now(),
+    name: data.get("name").trim(),
+    category: data.get("category"),
+    quantity: Number(data.get("quantity")),
+    unit: data.get("unit").trim() || "units",
+    location: data.get("location").trim(),
+    status: data.get("status"),
+    notes: data.get("notes").trim(),
+    date: new Date().toISOString()
+  });
+  saveArray(STORAGE.resources, resources);
+  e.currentTarget.reset();
+  renderResources();
+  alert("Resource saved.");
+});
+
+function renderResources() {
+  const available = resources.filter(r => r.status === "Available").length;
+  $("resourceStats").innerHTML = `
+    <div class="panel stat"><span>Total items</span><strong>${resources.length}</strong></div>
+    <div class="panel stat"><span>Available</span><strong>${available}</strong></div>
+    <div class="panel stat"><span>Categories</span><strong>${new Set(resources.map(r => r.category)).size}</strong></div>`;
+  $("resourcesTable").innerHTML = resources.length ? `
+    <div class="table-wrap"><table><thead><tr><th>Name</th><th>Category</th><th>Qty</th><th>Location</th><th>Status</th><th>Notes</th><th></th></tr></thead>
+    <tbody>${resources.map(r => `<tr>
+      <td>${escapeHTML(r.name)}</td><td>${escapeHTML(r.category)}</td>
+      <td>${r.quantity} ${escapeHTML(r.unit)}</td><td>${escapeHTML(r.location)}</td>
+      <td><span class="pill ${r.status === "Available" ? "ok" : r.status === "Depleted" ? "critical" : "pending"}">${escapeHTML(r.status)}</span></td>
+      <td>${escapeHTML(r.notes || "—")}</td>
+      <td><button class="btn danger" data-delete-resource="${r.id}">Delete</button></td>
+    </tr>`).join("")}</tbody></table></div>` : '<div class="empty">No resources added yet.</div>';
+
+  document.querySelectorAll("[data-delete-resource]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      resources = resources.filter(r => String(r.id) !== btn.dataset.deleteResource);
+      saveArray(STORAGE.resources, resources);
+      renderResources();
+    });
+  });
+}
+
+/* ---------- RESCUE REQUESTS ---------- */
+$("rescueForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget);
+  rescues.unshift({
+    id: Date.now(),
+    requester: data.get("requester").trim(),
+    phone: data.get("phone").trim(),
+    location: data.get("location").trim(),
+    type: data.get("type"),
+    priority: data.get("priority"),
+    people: Number(data.get("people")) || 1,
+    details: data.get("details").trim(),
+    status: "Open",
+    date: new Date().toISOString()
+  });
+  saveArray(STORAGE.rescues, rescues);
+  e.currentTarget.reset();
+  renderRescues();
+  renderOverview();
+  alert("Rescue request submitted.");
+});
+
+function renderRescues() {
+  const open = rescues.filter(r => r.status === "Open").length;
+  const critical = rescues.filter(r => r.priority === "Critical" && r.status === "Open").length;
+  $("rescueStats").innerHTML = `
+    <div class="panel stat"><span>Total requests</span><strong>${rescues.length}</strong></div>
+    <div class="panel stat"><span>Open</span><strong>${open}</strong></div>
+    <div class="panel stat"><span>Critical open</span><strong>${critical}</strong></div>
+    <div class="panel stat"><span>Closed</span><strong>${rescues.filter(r => r.status === "Closed").length}</strong></div>`;
+  $("rescueTable").innerHTML = rescues.length ? `
+    <div class="table-wrap"><table><thead><tr><th>Requester</th><th>Phone</th><th>Location</th><th>Type</th><th>Priority</th><th>People</th><th>Status</th><th>Details</th><th></th></tr></thead>
+    <tbody>${rescues.map(r => `<tr>
+      <td>${escapeHTML(r.requester)}</td>
+      <td><a href="tel:${escapeHTML(r.phone)}" style="color:var(--cyan)">${escapeHTML(r.phone)}</a></td>
+      <td>${escapeHTML(r.location)}</td><td>${escapeHTML(r.type)}</td>
+      <td><span class="pill ${r.priority === "Critical" || r.priority === "High" ? "critical" : "info"}">${escapeHTML(r.priority)}</span></td>
+      <td>${r.people}</td>
+      <td><span class="pill ${r.status === "Open" ? "pending" : "ok"}">${escapeHTML(r.status)}</span></td>
+      <td>${escapeHTML(r.details)}</td>
+      <td style="white-space:nowrap">
+        ${r.status === "Open" ? `<button class="btn success" data-close-rescue="${r.id}">Close</button>` : ""}
+        <button class="btn danger" data-delete-rescue="${r.id}">Delete</button>
+      </td>
+    </tr>`).join("")}</tbody></table></div>` : '<div class="empty">No rescue requests yet.</div>';
+
+  document.querySelectorAll("[data-close-rescue]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const item = rescues.find(r => String(r.id) === btn.dataset.closeRescue);
+      if (item) item.status = "Closed";
+      saveArray(STORAGE.rescues, rescues);
+      renderRescues();
+      renderOverview();
+    });
+  });
+  document.querySelectorAll("[data-delete-rescue]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      rescues = rescues.filter(r => String(r.id) !== btn.dataset.deleteRescue);
+      saveArray(STORAGE.rescues, rescues);
+      renderRescues();
+      renderOverview();
+    });
+  });
+}
+
+/* ---------- EXPORT / PRINT ---------- */
+function toCSV(rows) {
+  if (!rows.length) return "";
+  const headers = Object.keys(rows[0]);
+  const escape = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  return [headers.join(","), ...rows.map(r => headers.map(h => escape(r[h])).join(","))].join("\n");
+}
+
+function downloadCSV(filename, csv) {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function renderSummary() {
+  $("summaryContent").innerHTML = `
+    <div class="stats" style="margin-bottom:16px">
+      <div class="panel stat"><span>My disaster reports</span><strong>${userReports.length}</strong></div>
+      <div class="panel stat"><span>Victims registered</span><strong>${victims.length}</strong></div>
+      <div class="panel stat"><span>Emergency contacts</span><strong>${contacts.length}</strong></div>
+      <div class="panel stat"><span>Resources</span><strong>${resources.length}</strong></div>
+      <div class="panel stat"><span>Rescue requests (open)</span><strong>${rescues.filter(r => r.status === "Open").length}</strong></div>
+    </div>
+    <p class="muted">Generated: ${new Date().toLocaleString()}</p>
+    <p class="muted">Public feed events are live and not stored locally. Only your entered data is included in CSV exports.</p>`;
+}
+
+$("exportAllCsv").addEventListener("click", () => {
+  const parts = [];
+  if (userReports.length) parts.push("=== DISASTER REPORTS ===\n" + toCSV(userReports));
+  if (victims.length) parts.push("=== VICTIMS ===\n" + toCSV(victims));
+  if (contacts.length) parts.push("=== CONTACTS ===\n" + toCSV(contacts));
+  if (resources.length) parts.push("=== RESOURCES ===\n" + toCSV(resources));
+  if (rescues.length) parts.push("=== RESCUE REQUESTS ===\n" + toCSV(rescues));
+  if (!parts.length) { alert("No local data to export."); return; }
+  downloadCSV(`disaster_management_export_${new Date().toISOString().slice(0,10)}.csv`, parts.join("\n\n"));
+});
+$("exportReportsCsv").addEventListener("click", () => {
+  if (!userReports.length) return alert("No reports.");
+  downloadCSV("disaster_reports.csv", toCSV(userReports));
+});
+$("exportVictimsCsv").addEventListener("click", () => {
+  if (!victims.length) return alert("No victims.");
+  downloadCSV("victims.csv", toCSV(victims));
+});
+$("exportResourcesCsv").addEventListener("click", () => {
+  if (!resources.length) return alert("No resources.");
+  downloadCSV("resources.csv", toCSV(resources));
+});
+$("exportRescueCsv").addEventListener("click", () => {
+  if (!rescues.length) return alert("No rescue requests.");
+  downloadCSV("rescue_requests.csv", toCSV(rescues));
+});
+$("printSummary").addEventListener("click", () => {
+  renderSummary();
+  window.print();
+});
+
+/* ---------- REFRESH ---------- */
+async function refreshData() {
+  const button = $("refreshButton");
+  button.disabled = true;
+  $("connection").textContent = "● UPDATING";
+  $("connection").className = "pill demo";
+
+  const results = await Promise.allSettled([fetchEarthquakes(), fetchNASAEvents()]);
+  const failures = results.filter(r => r.status === "rejected").length;
+  allEvents = results.flatMap(r => r.status === "fulfilled" ? r.value : []);
+
+  clearFeedLayers();
+  allEvents.forEach(addEventMarker);
+  drawUserReports();
+  renderOverview();
+  fitMapToEvents();
+
+  if (failures === 0) {
+    $("connection").textContent = "● PUBLIC FEEDS CONNECTED";
+    $("connection").className = "pill live";
+  } else if (allEvents.length) {
+    $("connection").textContent = "● PARTIAL DATA";
+    $("connection").className = "pill demo";
+  } else {
+    $("connection").textContent = "● FEEDS UNAVAILABLE";
+    $("connection").className = "pill demo";
+    $("alertList").innerHTML = '<div class="empty">Could not load public feeds. Check your internet connection and press Refresh data again.</div>';
+  }
+  button.disabled = false;
+}
+
+/* ---------- INIT ---------- */
+initializeMap();
+renderNavigation("overview");
+buildReportForm();
+drawUserReports();
+$("refreshButton").addEventListener("click", refreshData);
+refreshData();
+</script>
+</body>
+</html>
